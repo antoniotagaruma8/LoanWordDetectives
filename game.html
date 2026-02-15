@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LoanWord Detectives</title>
+    <style>
+        :root {
+            --primary: #2c3e50;
+            --accent: #e67e22;
+            --bg: #ecf0f1;
+            --card-bg: #ffffff;
+            --correct: #27ae60;
+            --wrong: #c0392b;
+            --text-light: #ecf0f1;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding: 20px;
+        }
+
+        h1 { color: var(--primary); margin-bottom: 10px; }
+        p { color: #7f8c8d; margin-bottom: 30px; }
+
+        /* Score Board */
+        #stats-bar {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            background: white;
+            padding: 15px 30px;
+            border-radius: 50px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            font-weight: bold;
+            margin-bottom: 20px;
+            font-size: 1.2rem;
+        }
+
+        /* Game Area */
+        .game-container {
+            display: flex;
+            flex-direction: row;
+            gap: 20px;
+            width: 100%;
+            max-width: 1200px;
+            align-items: flex-start;
+        }
+
+        /* Drop Zones (Categories) */
+        .zones-container {
+            flex: 3;
+            display: flex;
+            justify-content: space-between;
+            gap: 15px;
+        }
+
+        .zone {
+            flex: 1;
+            min-height: 200px;
+            background: #dfe6e9;
+            border: 3px dashed #bdc3c7;
+            border-radius: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 10px;
+            transition: background 0.3s;
+        }
+
+        .zone h3 {
+            margin-top: 0;
+            color: var(--primary);
+            text-align: center;
+        }
+
+        .zone.drag-over {
+            background: #b2bec3;
+            border-color: var(--primary);
+        }
+
+        /* Word Cards */
+        .word-pile {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            min-height: 300px;
+            background: rgba(255,255,255,0.5);
+            padding: 15px;
+            border-radius: 10px;
+        }
+
+        .card {
+            background: var(--card-bg);
+            padding: 15px 25px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            cursor: grab;
+            font-weight: bold;
+            font-size: 1.1rem;
+            color: var(--primary);
+            user-select: none;
+            transition: transform 0.2s;
+            border-left: 5px solid var(--accent);
+        }
+
+        .card:active {
+            cursor: grabbing;
+            transform: scale(1.05);
+        }
+
+        /* Solved State */
+        .card.solved {
+            width: 90%;
+            margin-bottom: 5px;
+            cursor: default;
+            background-color: #e8f8f5;
+            border-left: 5px solid var(--correct);
+            font-size: 0.9rem;
+            display: flex;
+            justify-content: space-between;
+        }
+        
+        .card.solved span.meaning {
+            font-weight: normal;
+            color: #555;
+            font-style: italic;
+        }
+
+        /* Animations */
+        @keyframes shake {
+            0% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            50% { transform: translateX(5px); }
+            75% { transform: translateX(-5px); }
+            100% { transform: translateX(0); }
+        }
+
+        .shake {
+            animation: shake 0.4s ease-in-out;
+            border-color: var(--wrong);
+        }
+
+        /* Modal for Win */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 40px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+            border-radius: 10px;
+            text-align: center;
+            z-index: 100;
+        }
+        .modal button {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            font-size: 1rem;
+            cursor: pointer;
+            border-radius: 5px;
+            margin-top: 20px;
+        }
+
+        /* Start Overlay */
+        #start-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(44, 62, 80, 0.98);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 200; color: white; text-align: center;
+        }
+        #start-overlay h1 { color: #f1c40f; font-size: 3rem; margin: 0 0 20px 0; }
+        #start-overlay p { color: var(--text-light); font-size: 1.2rem; max-width: 600px; line-height: 1.6; }
+        #start-btn {
+            background: #e67e22; color: white; border: none; padding: 15px 40px;
+            font-size: 1.5rem; border-radius: 50px; cursor: pointer; margin-top: 30px;
+            transition: transform 0.2s; font-weight: bold; box-shadow: 0 5px 15px rgba(230, 126, 34, 0.4);
+        }
+        #start-btn:hover { transform: scale(1.05); background: #d35400; }
+
+        /* Floating Points */
+        .float-points {
+            position: absolute;
+            font-weight: bold;
+            font-size: 1.5rem;
+            pointer-events: none;
+            animation: floatUp 0.8s ease-out forwards;
+            z-index: 50;
+        }
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translateY(0) scale(1); }
+            100% { opacity: 0; transform: translateY(-50px) scale(1.2); }
+        }
+
+        /* Team Mode Styles */
+        .mode-btn {
+            background: #e67e22; color: white; border: none; padding: 15px 25px;
+            font-size: 1.2rem; border-radius: 10px; cursor: pointer; margin: 10px;
+            transition: transform 0.2s; font-weight: bold;
+        }
+        .mode-btn:hover { transform: scale(1.05); background: #d35400; }
+        
+        .team-stat { padding: 10px 20px; border-radius: 15px; transition: all 0.3s; border: 3px solid transparent; }
+        .active-turn { 
+            border-color: var(--accent); 
+            background: #e67e22; 
+            color: white;
+            box-shadow: 0 0 20px rgba(230, 126, 34, 0.6); 
+            transform: scale(1.2); 
+            z-index: 10;
+        }
+        
+        #turn-banner {
+            background-color: var(--primary); color: white; padding: 10px;
+            text-align: center; border-radius: 8px; margin-bottom: 20px;
+            font-weight: bold; display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Start Screen -->
+    <div id="start-overlay">
+        <h1>🕵️ LoanWord Detectives</h1>
+        <p>Your Mission: Sort the 35 evidence cards into their correct origins.<br>
+        Correct sort: <strong>+100 pts</strong>. Wrong sort: <strong>-20 pts</strong>.</p>
+        
+        <div id="mode-selection">
+            <button class="mode-btn" onclick="startGame(1)">👤 Solo Mission</button>
+            <button class="mode-btn" onclick="startGame(2)">👥 2 Teams</button>
+            <button class="mode-btn" onclick="startGame(3)">👥 3 Teams</button>
+            <button class="mode-btn" onclick="startGame(4)">👥 4 Teams</button>
+        </div>
+    </div>
+
+    <h1>🕵️ LoanWord Detectives</h1>
+    <p>Drag the words into their correct origin category!</p>
+    
+    <div id="turn-banner">Current Turn: Team 1</div>
+
+    <div id="stats-bar">
+        <div>⏱️ <span id="timer">60</span>s</div>
+        <div id="score-container">🏆 Score: <span id="score">0</span></div>
+    </div>
+
+    <div class="game-container">
+        <!-- The Word Deck (Side Panel) -->
+        <div class="word-pile" id="word-pile">
+            <h3 style="margin: 0 0 10px 0; text-align: center; color: var(--primary);">Evidence</h3>
+            <!-- Cards injected via JS -->
+        </div>
+
+        <!-- The Categories -->
+        <div class="zones-container">
+            <div class="zone" data-origin="Indigenous">
+                <h3>🏝️ Indigenous<br><small>(Austronesian)</small></h3>
+            </div>
+            <div class="zone" data-origin="Spanish">
+                <h3>🇪🇸 Spanish<br><small>(Loanwords)</small></h3>
+            </div>
+            <div class="zone" data-origin="English">
+                <h3>🇺🇸 English<br><small>(Loanwords)</small></h3>
+            </div>
+        </div>
+    </div>
+
+    <div id="win-modal" class="modal">
+        <h2>🎉 Mission Accomplished!</h2>
+        <p>Final Score: <span id="final-score">0</span></p>
+        <button onclick="location.reload()">Play Again</button>
+    </div>
+
+    <div id="game-over-modal" class="modal">
+        <h2>⌛ Time's Up!</h2>
+        <p>The trail has gone cold.</p>
+        <button onclick="location.reload()">Try Again</button>
+    </div>
+
+    <script>
+        // Data from your materials
+        const vocabulary = [
+            { word: "Mesa", meaning: "Table", origin: "Spanish" },
+            { word: "Salamat", meaning: "Thank you", origin: "Indigenous" }, // Often grouped here in basic lessons
+            { word: "Computer", meaning: "Computer", origin: "English" },
+            { word: "Trabaho", meaning: "Work", origin: "Spanish" },
+            { word: "Anak", meaning: "Child", origin: "Indigenous" },
+            { word: "Kutsara", meaning: "Spoon", origin: "Spanish" },
+            { word: "Eskwela", meaning: "School", origin: "Spanish" },
+            { word: "Cellphone", meaning: "Cellphone", origin: "English" },
+            { word: "Bahay", meaning: "House", origin: "Indigenous" },
+            { word: "Relo", meaning: "Watch/Clock", origin: "Spanish" },
+            { word: "Bintana", meaning: "Window", origin: "Spanish" },
+            { word: "Internet", meaning: "Internet", origin: "English" },
+            { word: "Kamay", meaning: "Hand", origin: "Indigenous" },
+            { word: "Kotse", meaning: "Car", origin: "Spanish" },
+            { word: "Driver", meaning: "Driver", origin: "English" },
+            // New Words
+            { word: "Silya", meaning: "Chair", origin: "Spanish" },
+            { word: "Kabayo", meaning: "Horse", origin: "Spanish" },
+            { word: "Sibuyas", meaning: "Onion", origin: "Spanish" },
+            { word: "Kwarto", meaning: "Room", origin: "Spanish" },
+            { word: "Pamilya", meaning: "Family", origin: "Spanish" },
+            { word: "Sapatos", meaning: "Shoes", origin: "Spanish" },
+            { word: "Karne", meaning: "Meat", origin: "Spanish" },
+            { word: "Basketbol", meaning: "Basketball", origin: "English" },
+            { word: "Trak", meaning: "Truck", origin: "English" },
+            { word: "Keyk", meaning: "Cake", origin: "English" },
+            { word: "Pulis", meaning: "Police", origin: "English" },
+            { word: "Nars", meaning: "Nurse", origin: "English" },
+            { word: "Titser", meaning: "Teacher", origin: "English" },
+            { word: "Trapik", meaning: "Traffic", origin: "English" },
+            { word: "Araw", meaning: "Sun/Day", origin: "Indigenous" },
+            { word: "Tubig", meaning: "Water", origin: "Indigenous" },
+            { word: "Hangin", meaning: "Wind", origin: "Indigenous" },
+            { word: "Bato", meaning: "Stone", origin: "Indigenous" },
+            { word: "Lupa", meaning: "Earth/Soil", origin: "Indigenous" },
+            { word: "Apoy", meaning: "Fire", origin: "Indigenous" }
+        ];
+
+        const pile = document.getElementById('word-pile');
+        const zones = document.querySelectorAll('.zone');
+        const timerDisplay = document.getElementById('timer');
+        const scoreContainer = document.getElementById('score-container');
+        const turnBanner = document.getElementById('turn-banner');
+        
+        let remaining = vocabulary.length;
+        let score = 0;
+        let teamScores = [];
+        let currentTeam = 0;
+        let numTeams = 1;
+        let timeLeft = 60;
+        let timerInterval;
+        let gameActive = false;
+        let currentBatchIndex = 0;
+        const BATCH_SIZE = 5;
+
+        // Initialize Game
+        function startGame(teams) {
+            numTeams = teams;
+            
+            // Setup Teams
+            if (numTeams > 1) {
+                timeLeft = 180; // More time for teams
+                teamScores = new Array(numTeams).fill(0);
+                renderTeamScores();
+                turnBanner.style.display = 'block';
+            } else {
+                timeLeft = 120;
+            }
+
+            document.getElementById('start-overlay').style.display = 'none';
+            gameActive = true;
+            
+            // Shuffle and Deal
+            vocabulary.sort(() => Math.random() - 0.5);
+            currentBatchIndex = 0;
+            loadNextBatch();
+
+            // Start Timer
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                timerDisplay.textContent = timeLeft;
+                if (timeLeft <= 0) {
+                    endGame(false);
+                }
+                if (timeLeft <= 10) {
+                    timerDisplay.style.color = '#c0392b';
+                }
+            }, 1000);
+        }
+
+        function loadNextBatch() {
+            const batch = vocabulary.slice(currentBatchIndex, currentBatchIndex + BATCH_SIZE);
+            currentBatchIndex += BATCH_SIZE;
+
+            batch.forEach(item => {
+                const card = document.createElement('div');
+                card.classList.add('card');
+                card.draggable = true;
+                card.textContent = item.word;
+                card.dataset.origin = item.origin;
+                card.dataset.meaning = item.meaning;
+                
+                card.addEventListener('dragstart', dragStart);
+                pile.appendChild(card);
+            });
+        }
+
+        // Drag Functions
+        function dragStart(e) {
+            if (!gameActive) {
+                e.preventDefault();
+                return;
+            }
+            e.dataTransfer.setData('text/plain', JSON.stringify({
+                word: e.target.textContent,
+                origin: e.target.dataset.origin,
+                meaning: e.target.dataset.meaning
+            }));
+            e.target.classList.add('dragging');
+        }
+
+        // Zone Events
+        zones.forEach(zone => {
+            zone.addEventListener('dragover', e => {
+                e.preventDefault(); // Allow drop
+                zone.classList.add('drag-over');
+            });
+
+            zone.addEventListener('dragleave', () => {
+                zone.classList.remove('drag-over');
+            });
+
+            zone.addEventListener('drop', e => {
+                e.preventDefault();
+                zone.classList.remove('drag-over');
+                
+                const data = JSON.parse(e.dataTransfer.getData('text/plain'));
+                const zoneOrigin = zone.dataset.origin;
+                const draggingCard = document.querySelector('.dragging');
+
+                if (data.origin === zoneOrigin) {
+                    // Correct Drop
+                    handleCorrectDrop(draggingCard, zone, data, e.clientX, e.clientY);
+                    if(numTeams > 1) switchTurn();
+                } else {
+                    // Incorrect Drop
+                    handleIncorrectDrop(draggingCard, e.clientX, e.clientY);
+                    if(numTeams > 1) switchTurn();
+                }
+                
+                if(draggingCard) draggingCard.classList.remove('dragging');
+            });
+        });
+
+        function handleCorrectDrop(card, zone, data, x, y) {
+            // Create a new styled element for the zone
+            const solvedCard = document.createElement('div');
+            solvedCard.classList.add('card', 'solved');
+            solvedCard.innerHTML = `<strong>${data.word}</strong> <span class="meaning">${data.meaning}</span>`;
+            
+            // Insert at the top (after the header, which is index 0)
+            zone.insertBefore(solvedCard, zone.children[1] || null);
+            card.remove(); // Remove from pile
+
+            // Score
+            updateScore(100);
+            showFloatingText(x, y, "+100", "#27ae60");
+
+            remaining--;
+
+            if (remaining === 0) {
+                endGame(true);
+            } else if (pile.querySelectorAll('.card').length === 0) {
+                loadNextBatch();
+            }
+        }
+
+        function handleIncorrectDrop(card, x, y) {
+            updateScore(-20);
+            showFloatingText(x, y, "-20", "#c0392b");
+            card.classList.add('shake');
+            // Remove shake class after animation
+            setTimeout(() => {
+                card.classList.remove('shake');
+            }, 400);
+        }
+
+        function updateScore(points) {
+            if (numTeams > 1) {
+                teamScores[currentTeam] += points;
+                renderTeamScores();
+            } else {
+                score += points;
+                document.getElementById('score').textContent = score;
+            }
+        }
+
+        function renderTeamScores() {
+            scoreContainer.innerHTML = '';
+            teamScores.forEach((s, index) => {
+                const span = document.createElement('span');
+                span.className = `team-stat ${index === currentTeam ? 'active-turn' : ''}`;
+                span.innerHTML = `Team ${index + 1}: <strong>${s}</strong>`;
+                span.style.marginRight = '15px';
+                scoreContainer.appendChild(span);
+            });
+        }
+
+        function switchTurn() {
+            currentTeam = (currentTeam + 1) % numTeams;
+            turnBanner.textContent = `Current Turn: Team ${currentTeam + 1}`;
+            renderTeamScores();
+        }
+
+        function showFloatingText(x, y, text, color) {
+            const floatEl = document.createElement('div');
+            floatEl.classList.add('float-points');
+            floatEl.textContent = text;
+            floatEl.style.left = x + 'px';
+            floatEl.style.top = y + 'px';
+            floatEl.style.color = color;
+            document.body.appendChild(floatEl);
+            setTimeout(() => floatEl.remove(), 1000);
+        }
+
+        function endGame(win) {
+            clearInterval(timerInterval);
+            gameActive = false;
+            
+            if (win) {
+                // Bonus for time remaining
+                const timeBonus = timeLeft * 10;
+                
+                if (numTeams > 1) {
+                    // Add bonus to winning team (current turn) or split? Let's just show final scores.
+                    document.getElementById('final-score').innerHTML = teamScores.map((s,i) => `Team ${i+1}: ${s}`).join('<br>');
+                } else {
+                    score += timeBonus;
+                    document.getElementById('final-score').textContent = score;
+                }
+                document.getElementById('win-modal').style.display = 'block';
+            } else {
+                document.getElementById('game-over-modal').style.display = 'block';
+            }
+        }
+
+    </script>
+</body>
+</html>
